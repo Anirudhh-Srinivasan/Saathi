@@ -1,8 +1,9 @@
-from . import digest
-from . import weather
-from . import prescription
-import json, os, logging
+import json
+import logging
+import os
 from functools import cache
+
+from . import digest, prescription, weather
 from .core import Store, now
 from .storage import AWS
 
@@ -20,9 +21,11 @@ def dispatch(s, method, path, d):
             return 201, prescription.confirm(s, pid, d)
         case ["GET", "patients", pid, "weather"]:
             p = s.patient(pid)
-            return 200, dict(
-                city=p["city"], days=p.get("weather", {}), today=str(now().date())
-            )
+            return 200, {
+                "city": p["city"],
+                "days": p.get("weather", {}),
+                "today": str(now().date()),
+            }
         case ["POST", "patients", pid, "weather", "simulate"]:
             return 200, weather.refresh(
                 s.db, s.patient(pid), now().date(), d.get("level") or ""
@@ -64,7 +67,7 @@ def api(event, context=None):
     try:
         d = json.loads(event.get("body") or "{}")
         if not isinstance(d, dict):
-            raise ValueError("Expected a JSON object")
+            raise TypeError("Expected a JSON object")
         code, data = dispatch(
             service(), event["requestContext"]["http"]["method"], event["rawPath"], d
         )
@@ -72,8 +75,8 @@ def api(event, context=None):
         code, data = 404, {"error": "Record or route not found"}
     except (ValueError, TypeError) as err:
         code, data = 400, {"error": str(err)}
-    except Exception as err:
-        logging.error("Service failure %s", type(err).__name__)
+    except Exception as err:  # noqa: BLE001 - sanitize service errors at HTTP boundary
+        logging.getLogger(__name__).error("Service failure %s", type(err).__name__)
         code, data = (
             502,
             {"error": "Service unavailable. Check the dashboard before retrying."},

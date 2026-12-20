@@ -1,20 +1,23 @@
-import pytest, json
-from backend.handlers import dispatch
+import json
+
+import pytest
+
 from backend.core import Store
+from backend.handlers import dispatch
 from backend.prescription import parse
 
-row = dict(
-    drug="Demo",
-    dose="one",
-    times=["09:00"],
-    with_food="none",
-    confidence=0.7,
-    source_line="Demo one 09:00",
-)
+row = {
+    "drug": "Demo",
+    "dose": "one",
+    "times": ["09:00"],
+    "with_food": "none",
+    "confidence": 0.7,
+    "source_line": "Demo one 09:00",
+}
 
 
 def test_fences():
-    assert parse("` ` `json\n".replace(" ", "") + json.dumps([row]) + "\n```") == [row]
+    assert parse("```json\n" + json.dumps([row]) + "\n```") == [row]
 
 
 @pytest.mark.parametrize(
@@ -26,11 +29,11 @@ def test_fences():
         *[
             json.dumps([dict(row, **x)])
             for x in (
-                dict(times=["24:00"]),
-                dict(confidence=True),
-                dict(confidence=2),
-                dict(with_food="maybe"),
-                dict(dose=2),
+                {"times": ["24:00"]},
+                {"confidence": True},
+                {"confidence": 2},
+                {"with_food": "maybe"},
+                {"dose": 2},
             )
         ],
     ],
@@ -42,9 +45,9 @@ def test_bad(bad):
 
 def test_review():
     s = Store()
-    pid = s.add_patient(dict(name="A", family_name="B", family_email="b@example.org"))[
-        "id"
-    ]
+    pid = s.add_patient(
+        {"name": "A", "family_name": "B", "family_email": "b@example.org"}
+    )["id"]
     path = f"/patients/{pid}/prescription"
     code, data = dispatch(s, "POST", path, {"image": "/9j/"})
     items = data["draft"]

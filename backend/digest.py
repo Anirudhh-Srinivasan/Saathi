@@ -1,7 +1,10 @@
-import json, re, logging
+import json
+import logging
+import re
 from collections import Counter
-from datetime import timedelta, datetime
-from .core import now, IST
+from datetime import datetime, timedelta
+
+from .core import IST, now
 from .prescription import converse
 
 PROMPT = """Write a friendly 3–4 sentence English weekly reminder summary using only the supplied numbers and time period. No medical advice, diagnosis, recommendations or speculation. Say 'taken' only for confirmed events. Outstanding reminders are not misses. Use digits for numbers, include the taken count and total, mention escalations and the most missed period if present. Plain text only."""
@@ -29,15 +32,17 @@ def calculate(events, end):
                 if 17 <= hour < 21
                 else "night"
             ] += 1
-    return dict(
-        start=str(start),
-        end=str(end),
-        taken=taken,
-        total=total,
-        adherence=round(100 * taken / total, 1) if total else 0,
-        escalations=sum(misses.values()),
-        most_missed=sorted(k for k, v in misses.items() if v == max(misses.values())),
-    )
+    return {
+        "start": str(start),
+        "end": str(end),
+        "taken": taken,
+        "total": total,
+        "adherence": round(100 * taken / total, 1) if total else 0,
+        "escalations": sum(misses.values()),
+        "most_missed": sorted(
+            k for k, v in misses.items() if v == max(misses.values())
+        ),
+    }
 
 
 def summary(stats, mock):
@@ -58,8 +63,8 @@ def summary(stats, mock):
                 and {stats["taken"], stats["total"]} <= numbers <= allowed
             ):
                 return result, "bedrock"
-        except Exception:
-            logging.warning("Digest using template")
+        except Exception:  # noqa: BLE001 - optional external service fallback
+            logging.getLogger(__name__).warning("Digest using template")
     return text, "template"
 
 

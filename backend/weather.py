@@ -1,7 +1,8 @@
-import json, logging
+import json
+import logging
+from datetime import timedelta
 from urllib.parse import urlencode
 from urllib.request import urlopen
-from datetime import timedelta
 
 COLD_C = 12
 SEVERE_C = 5
@@ -25,7 +26,7 @@ def location(data):
     lon = float(data.get("lon", 80.2707))
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise ValueError("Invalid coordinates")
-    return dict(city=city.strip(), lat=str(lat), lon=str(lon))
+    return {"city": city.strip(), "lat": str(lat), "lon": str(lon)}
 
 
 def risk(temp, visibility=None):
@@ -44,14 +45,14 @@ def forecast(p, mock):
     if mock:
         return risk(25)
     query = urlencode(
-        dict(
-            latitude=p["lat"],
-            longitude=p["lon"],
-            daily="temperature_2m_min",
-            hourly="visibility",
-            forecast_days=1,
-            timezone="Asia/Kolkata",
-        )
+        {
+            "latitude": p["lat"],
+            "longitude": p["lon"],
+            "daily": "temperature_2m_min",
+            "hourly": "visibility",
+            "forecast_days": 1,
+            "timezone": "Asia/Kolkata",
+        }
     )
     with urlopen(
         "https://api.open-meteo.com/v1/forecast?" + query, timeout=4
@@ -75,17 +76,17 @@ def refresh(db, p, date, level=None):
     if level is not None:
         if level not in ("NORMAL", "COLD", "SEVERE_COLD", "FOG"):
             raise ValueError("Invalid weather level")
-        days[day] = dict(
-            level="NORMAL" if level == "FOG" else level,
-            fog=level == "FOG",
-            simulated=True,
-        )
+        days[day] = {
+            "level": "NORMAL" if level == "FOG" else level,
+            "fog": level == "FOG",
+            "simulated": True,
+        }
     elif not days.get(day, {}).get("simulated"):
         try:
             days[day] = forecast(p, db.mock)
-        except Exception:
-            logging.warning("Forecast unavailable")
-            days.setdefault(day, dict(level="UNKNOWN", fog=False, simulated=False))
+        except Exception:  # noqa: BLE001 - optional external service fallback
+            logging.getLogger(__name__).warning("Forecast unavailable")
+            days.setdefault(day, {"level": "UNKNOWN", "fog": False, "simulated": False})
     db.update("PATIENTS", p["id"], {"weather": days})
     return days
 

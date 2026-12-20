@@ -1,6 +1,6 @@
-from backend.weather import risk, line
 from backend.core import Store, now
 from backend.handlers import dispatch
+from backend.weather import line, risk
 
 
 def test_thresholds():
@@ -15,11 +15,11 @@ def test_thresholds():
 
 def test_simulation():
     s = Store()
-    pid = s.add_patient(dict(name="A", family_name="B", family_email="b@example.org"))[
-        "id"
-    ]
+    pid = s.add_patient(
+        {"name": "A", "family_name": "B", "family_email": "b@example.org"}
+    )["id"]
     assert not line(s.patient(pid), now().date())
-    dispatch(s, "POST", f"/patients/{pid}/weather/simulate", dict(level="SEVERE_COLD"))
+    dispatch(s, "POST", f"/patients/{pid}/weather/simulate", {"level": "SEVERE_COLD"})
     s.job({"job": "weather"})
     for lang in ("en", "ta", "hi"):
         assert line(dict(s.patient(pid), language=lang), now().date())

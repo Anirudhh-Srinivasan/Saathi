@@ -1,8 +1,10 @@
 import os
-from flask import Flask, request, redirect
-from backend.handlers import api, service
-from backend.core import now
 from datetime import timedelta
+
+from flask import Flask, redirect, request
+
+from backend.core import now
+from backend.handlers import api, service
 
 os.environ.setdefault("MOCK_AWS", "1")
 app = Flask(__name__, static_folder="frontend", static_url_path="")

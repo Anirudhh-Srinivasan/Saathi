@@ -1,11 +1,12 @@
-from backend.digest import calculate, summary
 from datetime import date
+
+from backend.digest import calculate, summary
 
 end = date(2026, 1, 7)
 
 
 def event(status, time="08:00", day="2026-01-01"):
-    return dict(status=status, time=time, fired_at=day + "T08:00:00+05:30")
+    return {"status": status, "time": time, "fired_at": day + "T08:00:00+05:30"}
 
 
 def test_empty():
@@ -55,7 +56,7 @@ def test_weekly_job(monkeypatch, capsys):
     monkeypatch.setattr(handlers, "service", lambda: s)
     for name in ("One", "Two"):
         s.add_patient(
-            dict(name=name, family_name="Test", family_email="test@example.com")
+            {"name": name, "family_name": "Test", "family_email": "test@example.com"}
         )
     handlers.api({"job": "weekly"})
     assert capsys.readouterr().out.count("SNS: Weekly reminders") == 2

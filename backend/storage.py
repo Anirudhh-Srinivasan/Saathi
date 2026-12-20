@@ -1,4 +1,7 @@
-import os, threading, json, logging
+import json
+import logging
+import os
+import threading
 from datetime import datetime
 from functools import cache
 
@@ -143,8 +146,8 @@ class AWS:
                     ContentType="audio/mpeg",
                 )
                 return key
-            except Exception:
-                logging.warning("Using browser speech")
+            except Exception:  # noqa: BLE001 - optional external service fallback
+                logging.getLogger(__name__).warning("Using browser speech")
 
     def url(self, key):
         if key:
