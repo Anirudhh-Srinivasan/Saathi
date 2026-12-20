@@ -1,3 +1,4 @@
+from . import digest
 from . import weather
 from . import prescription
 import json, os, logging
@@ -26,6 +27,10 @@ def dispatch(s, method, path, d):
             return 200, weather.refresh(
                 s.db, s.patient(pid), now().date(), d.get("level") or ""
             )
+        case ["GET", "patients", pid, "digest"]:
+            return 200, digest.build(s, pid)
+        case ["GET", "patients", pid, "digest", "latest"]:
+            return 200, json.loads(s.patient(pid).get("digest", "{}"))
         case ["POST", "patients"]:
             return 201, s.add_patient(d)
         case ["POST", "patients", pid, "doses"]:
@@ -49,6 +54,11 @@ def dispatch(s, method, path, d):
 
 def api(event, context=None):
     if "job" in event:
+        if event["job"] == "weekly":
+            s = service()
+            for patient in s.db.all("PATIENTS"):
+                digest.build(s, patient["id"], True)
+            return
         service().job(event)
         return
     try:

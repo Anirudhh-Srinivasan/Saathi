@@ -197,3 +197,24 @@ for (const [key, level] of [
       await api(root + "/weather/simulate", { level });
       await weather();
     }, $(key));
+async function digest(generate) {
+  const d = await api(root + (generate ? "/digest" : "/digest/latest"));
+  if (!d.generated_at) return;
+  $("numbers").textContent =
+    d.start +
+    " – " +
+    d.end +
+    " · " +
+    d.taken +
+    "/" +
+    d.total +
+    " taken · " +
+    d.adherence +
+    "% · " +
+    d.escalations +
+    " escalations · Most missed: " +
+    (d.most_missed.join(", ") || "none");
+  $("summary").textContent = d.summary + " (" + d.source + ")";
+}
+if (id) run(() => digest(false));
+$("generate").onclick = () => run(() => digest(true), $("generate"));
