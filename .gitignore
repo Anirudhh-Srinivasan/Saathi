@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 .sam/
 .env
+.aws-sam/
+samconfig.toml

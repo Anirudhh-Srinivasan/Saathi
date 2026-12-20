@@ -1,41 +1,172 @@
-import os, uuid, threading, datetime
-from dataclasses import dataclass
+import os, re, uuid
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+from .storage import Memory
 
-ESCALATION_MINUTES=int(os.getenv('ESCALATION_MINUTES','1')); REPEAT_MINUTES=int(os.getenv('REPEAT_MINUTES','1'))
-LANGS={'en':('en-US','Joanna'),'hi':('hi-IN','Aditi'),'ta':('ta-IN',None)}
-FOOD={'before':'before food','after':'after breakfast','none':'whenever'}
+IST = ZoneInfo("Asia/Kolkata")
+# TODO verify available voices in the deployment region.
+LANGS = {"en": ("en-US", "Joanna"), "hi": ("hi-IN", "Aditi"), "ta": ("ta-IN", None)}
+CLOCK = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
 
-def message(language, drug, with_food):
-    f=FOOD.get(with_food,'whenever')
-    if language=='hi': return f"अम्मा, आपकी {drug} लेने का समय है। इसे {f} लें। फिर बड़े Taken बटन को दबाएं।"
-    if language=='ta': return f"அம்மா, உங்கள் {drug} எடுத்துக்கொள்ளும் நேரம். {f} எடுத்துக்கொள்ளுங்கள். பிறகு Taken பொத்தானை அழுத்துங்கள்."
-    return f"Amma, it's time for your {drug}. Please take it {f}. Then tap the big Taken button."
+
+def now():
+    return datetime.now(IST)
+
+
+def uid():
+    return str(uuid.uuid4())
+
+
+def required(d, k):
+    v = d.get(k)
+    if not isinstance(v, str) or not v.strip() or len(v) > 200:
+        raise ValueError("Check " + k)
+    return v.strip()
+
+
+def message(language, drug, with_food, name=None, dose=""):
+    name = name or {"en": "Amma", "hi": "अम्मा", "ta": "அம்மா"}[language]
+    label = f"{drug} {dose}".strip()
+    before, after = {
+        "hi": ("खाने से पहले", "खाने के बाद"),
+        "ta": ("உணவுக்கு முன்", "உணவுக்குப் பின்"),
+        "en": ("before food", "after food"),
+    }[language]
+    note = {"before": before, "after": after, "none": ""}[with_food]
+    label = (label + " " + note).strip()
+    if language == "hi":
+        return f"{name}, याद दिलाने का समय है। {label}। लेने के बाद Taken दबाएँ।"
+    if language == "ta":
+        return f"{name}, நினைவூட்டல். {label}. எடுத்த பிறகு Taken பொத்தானை அழுத்தவும்."
+    return f"{name}, it's time for your {label}. Once taken, tap Taken."
+
 
 class Store:
- def __init__(self): self.patients={}; self.doses={}; self.events={}; self.lock=threading.Lock()
- def add_patient(self,d):
-  pid=str(uuid.uuid4()); self.patients[pid]={'id':pid,**d}; return self.patients[pid]
- def add_dose(self,pid,d):
-  did=str(uuid.uuid4()); self.doses[did]={'id':did,'patient_id':pid,**d}; return self.doses[did]
- def fire(self,pid,did):
-  dose=self.doses[did]; eid=str(uuid.uuid4()); now=datetime.datetime.now(datetime.timezone.utc).isoformat(); ev={'id':eid,'patient_id':pid,'dose_id':did,'drug':dose['drug'],'time':dose['time'],'status':'PENDING','fired_at':now,'language':self.patients[pid].get('language','en'),'text':message(self.patients[pid].get('language','en'),dose['drug'],dose.get('with_food','none')),'audio_url':None,'use_browser_tts':True,'lang_code':LANGS.get(self.patients[pid].get('language','en'),LANGS['en'])[0]}; self.events[eid]=ev
-  # Local mock scheduler: repeat, then escalate after configured delays.
-  t=threading.Timer(ESCALATION_MINUTES*60, lambda: self.escalate(eid, True)); t.daemon=True; t.start()
-  t=threading.Timer((ESCALATION_MINUTES+REPEAT_MINUTES)*60, lambda: self.escalate(eid, False)); t.daemon=True; t.start()
-  return ev
- def pending(self,pid): return next((e for e in sorted(self.events.values(),key=lambda x:x['fired_at'],reverse=True) if e['patient_id']==pid and e['status'] in ('PENDING','REPEATED')),None)
- def confirm(self,eid):
-  with self.lock:
-   e=self.events.get(eid)
-   if not e:return None
-   if e['status'] in ('PENDING','REPEATED'): e['status']='TAKEN'; e['confirmed_at']=datetime.datetime.now(datetime.timezone.utc).isoformat()
-   return e
- def escalate(self,eid,repeat=False):
-  e=self.events.get(eid)
-  if not e or e['status']=='TAKEN': return e
-  if repeat and e['status']=='PENDING': e['status']='REPEATED'; return e
-  if e['status']=='REPEATED': e['status']='ESCALATED'; print(f"SNS: Amma hasn't confirmed her {e['time']} tablet")
-  return e
-store=Store()
+    def __init__(self, db=None):
+        self.db = db or Memory()
 
-# TODO: verify Polly voice availability in the deployment region and fill LANGS voice mapping.
+    def add_patient(self, d):
+        p = {
+            "id": uid(),
+            "name": required(d, "name"),
+            "language": d.get("language", "en"),
+            "family_name": required(d, "family_name"),
+            "family_email": required(d, "family_email"),
+        }
+        if p["language"] not in LANGS:
+            raise ValueError("Check language")
+        self.db.put("PATIENTS", p)
+        return p
+
+    def patient(self, pid):
+        return self.db.get("PATIENTS", pid)
+
+    def rows(self, table, pid):
+        self.patient(pid)
+        return sorted(
+            [r for r in self.db.all(table) if r["patient_id"] == pid],
+            key=lambda r: r.get("fired_at", r["time"]),
+        )
+
+    def add_dose(self, pid, d):
+        self.patient(pid)
+        row = {
+            "id": uid(),
+            "patient_id": pid,
+            **{k: required(d, k) for k in ("drug", "dose", "time", "with_food")},
+        }
+        if not re.fullmatch(CLOCK, row["time"]) or row["with_food"] not in (
+            "before",
+            "after",
+            "none",
+        ):
+            raise ValueError("Check time and food")
+        self.db.put("DOSES", row)
+        self.next_fire(row)
+        return row
+
+    def next_fire(self, d):
+        t = now()
+        h, m = map(int, d["time"].split(":"))
+        due = t.replace(hour=h, minute=m, second=0, microsecond=0)
+        if due <= t:
+            due += timedelta(days=1)
+        self.db.schedule(
+            due,
+            {
+                "job": "fire",
+                "id": d["id"] + "-" + due.date().isoformat(),
+                "dose": d["id"],
+            },
+            self.job,
+        )
+
+    def job(self, data):
+        if data["job"] == "fire":
+            d = self.db.get("DOSES", data["dose"])
+            self.next_fire(d)
+            return self.fire(d["patient_id"], d["id"])
+        return self.escalate(data["id"], data["job"] == "repeat")
+
+    def check(self, eid, job, env):
+        self.db.schedule(
+            now() + timedelta(minutes=float(os.getenv(env, "1"))),
+            {"job": job, "id": eid},
+            self.job,
+        )
+
+    def render(self, e):
+        return dict(e, audio_url=self.db.url(e["audio_key"]))
+
+    def fire(self, pid, did):
+        p = self.patient(pid)
+        d = self.db.get("DOSES", did)
+        if d["patient_id"] != pid:
+            raise KeyError
+        eid = uid()
+        lang, voice = LANGS[p["language"]]
+        text = message(p["language"], d["drug"], d["with_food"], p["name"], d["dose"])
+        key = self.db.audio("audio/" + eid + ".mp3", text, lang, voice)
+        ev = dict(
+            d,
+            id=eid,
+            dose_id=did,
+            status="PENDING",
+            fired_at=now().isoformat(),
+            text=text,
+            audio_key=key,
+            use_browser_tts=not key,
+            lang_code=lang,
+        )
+        self.db.put("EVENTS", ev)
+        self.check(eid, "repeat", "ESCALATION_MINUTES")
+        return self.render(ev)
+
+    def pending(self, pid):
+        return next(
+            (
+                self.render(e)
+                for e in self.rows("EVENTS", pid)
+                if e["status"] in ("PENDING", "REPEATED")
+            ),
+            {},
+        )
+
+    def confirm(self, eid):
+        self.db.update(
+            "EVENTS",
+            eid,
+            {"status": "TAKEN", "confirmed_at": now().isoformat()},
+            ["PENDING", "REPEATED"],
+        )
+        return self.db.get("EVENTS", eid)
+
+    def escalate(self, eid, repeat=False):
+        e = self.db.get("EVENTS", eid)
+        if repeat:
+            if self.db.update("EVENTS", eid, {"status": "REPEATED"}, ["PENDING"]):
+                self.check(eid, "alert", "REPEAT_MINUTES")
+        elif self.db.update("EVENTS", eid, {"status": "ESCALATED"}, ["REPEATED"]):
+            name = self.patient(e["patient_id"])["name"]
+            self.db.publish(f"{name} hasn't confirmed the {e['time']} reminder.")
+        return self.db.get("EVENTS", eid)

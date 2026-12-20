@@ -1,18 +1,60 @@
-import json, os
-from .core import store, ESCALATION_MINUTES, REPEAT_MINUTES
+import json, os, logging
+from functools import cache
+from .core import Store, now
+from .storage import AWS
 
-def resp(code,body): return {'statusCode':code,'headers':{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'},'body':json.dumps(body)}
-def body(event): return json.loads(event.get('body') or '{}')
-def api(event,context=None):
- p=event.get('path',''); method=event.get('httpMethod',event.get('requestContext',{}).get('http',{}).get('method','GET')); parts=[x for x in p.split('/') if x]
- try:
-  if method=='POST' and parts==['patients']: return resp(201,store.add_patient(body(event)))
-  if len(parts)>=2 and parts[0]=='patients' and method=='POST' and parts[-1]=='doses': return resp(201,store.add_dose(parts[1],body(event)))
-  if len(parts)>=3 and parts[0]=='patients' and parts[2]=='doses' and method=='GET': return resp(200,[d for d in store.doses.values() if d['patient_id']==parts[1]])
-  if len(parts)>=4 and parts[0]=='patients' and parts[2]=='doses' and parts[4:] == ['fire'] and method=='POST': return resp(200,store.fire(parts[1],parts[3]))
-  if len(parts)==3 and parts[0]=='patients' and parts[2]=='pending': return resp(200,store.pending(parts[1]) or {})
-  if len(parts)==3 and parts[0]=='events' and parts[2]=='confirm' and method=='POST': return resp(200,store.confirm(parts[1]) or {})
-  if len(parts)==3 and parts[0]=='patients' and parts[2]=='dashboard': return resp(200,[e for e in store.events.values() if e['patient_id']==parts[1]])
-  return resp(404,{'error':'not found'})
- except Exception as e:return resp(400,{'error':str(e)})
-def escalation(event,context=None): return store.escalate(event.get('event_id'),event.get('repeat',False))
+
+@cache
+def service():
+    return Store() if os.getenv("MOCK_AWS") == "1" else Store(AWS())
+
+
+def dispatch(s, method, path, d):
+    match [method, *path.strip("/").split("/")]:
+        case ["POST", "patients"]:
+            return 201, s.add_patient(d)
+        case ["POST", "patients", pid, "doses"]:
+            return 201, s.add_dose(pid, d)
+        case ["GET", "patients", pid, "doses"]:
+            return 200, s.rows("DOSES", pid)
+        case ["POST", "patients", pid, "doses", did, "fire"]:
+            return 200, s.fire(pid, did)
+        case ["GET", "patients", pid, "pending"]:
+            return 200, s.pending(pid)
+        case ["POST", "events", eid, "confirm"]:
+            return 200, s.confirm(eid)
+        case ["GET", "patients", pid, "dashboard"]:
+            return 200, [
+                e
+                for e in s.rows("EVENTS", pid)
+                if e["fired_at"][:10] == now().date().isoformat()
+            ]
+    raise KeyError
+
+
+def api(event, context=None):
+    if "job" in event:
+        service().job(event)
+        return
+    try:
+        d = json.loads(event.get("body") or "{}")
+        if not isinstance(d, dict):
+            raise ValueError("Expected a JSON object")
+        code, data = dispatch(
+            service(), event["requestContext"]["http"]["method"], event["rawPath"], d
+        )
+    except KeyError:
+        code, data = 404, {"error": "Record or route not found"}
+    except (ValueError, TypeError) as err:
+        code, data = 400, {"error": str(err)}
+    except Exception as err:
+        logging.error("Service failure %s", type(err).__name__)
+        code, data = (
+            502,
+            {"error": "Service unavailable. Check the dashboard before retrying."},
+        )
+    return {
+        "statusCode": code,
+        "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
+        "body": json.dumps(data, default=str),
+    }
