@@ -1,3 +1,4 @@
+from . import prescription
 import json, os, logging
 from functools import cache
 from .core import Store, now
@@ -11,6 +12,10 @@ def service():
 
 def dispatch(s, method, path, d):
     match [method, *path.strip("/").split("/")]:
+        case ["POST", "patients", pid, "prescription"]:
+            return 200, prescription.draft(s, pid, d)
+        case ["POST", "patients", pid, "prescription", "confirm"]:
+            return 201, prescription.confirm(s, pid, d)
         case ["POST", "patients"]:
             return 201, s.add_patient(d)
         case ["POST", "patients", pid, "doses"]:

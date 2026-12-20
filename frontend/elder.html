@@ -1,4 +1,96 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Saathi</title><link rel="stylesheet" href="style.css"></head><body><main><h1>Saathi</h1><section class="card" id="box"><p id="text">Checking for a reminder…</p><button id="hear" class="secondary">Tap to hear</button><button id="taken">TAKEN</button></section></main><footer>Saathi only sends reminders. It does not give medical advice.</footer><script src="api.js"></script><script>
-const id=new URLSearchParams(location.search).get('patient');let current;
-async function poll(){current=await api('/patients/'+id+'/pending'); document.querySelector('#text').textContent=current.text||'No reminder right now.'; document.querySelector('#taken').disabled=!current.id; if(current.id) document.querySelector('#hear').onclick=()=>{if(current.audio_url)new Audio(current.audio_url).play();else if(current.use_browser_tts)speechSynthesis.speak(new SpeechSynthesisUtterance(current.text))};} document.querySelector('#taken').onclick=async()=>{if(current?.id){await api('/events/'+current.id+'/confirm',{method:'POST',body:'{}'});document.querySelector('#text').textContent='Thank you';document.querySelector('#taken').disabled=true}};poll();setInterval(poll,5000);
-</script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Saathi</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="elder">
+      <h1>Saathi</h1>
+      <section class="card">
+        <p id="text" aria-live="polite">Checking for a reminder…</p>
+        <div id="actions" hidden>
+          <button id="hear" class="secondary">Tap to hear</button
+          ><button id="taken">TAKEN</button>
+        </div>
+        <p id="error"></p>
+      </section>
+    </main>
+    <footer>
+      Saathi only sends reminders. It does not give medical advice.
+    </footer>
+    <script src="api.js"></script>
+    <script>
+      let current,
+        audio,
+        busy = false;
+      function stop() {
+        audio?.pause();
+        window.speechSynthesis?.cancel();
+      }
+      function speak() {
+        stop();
+        if (current.audio_url) {
+          audio = new Audio(current.audio_url);
+          audio
+            .play()
+            .catch(
+              () => ($("error").textContent = "Tap to hear the reminder."),
+            );
+        } else if (window.speechSynthesis) {
+          const u = new SpeechSynthesisUtterance(current.text);
+          u.lang = current.lang_code;
+          speechSynthesis.speak(u);
+        }
+      }
+      async function poll() {
+        if (busy) return;
+        busy = true;
+        try {
+          const e = await api(root + "/pending");
+          if (
+            e.id !== current?.id ||
+            e.status !== current?.status ||
+            !current
+          ) {
+            stop();
+            current = e;
+            $("error").textContent = "";
+            $("actions").hidden = !e.id;
+            $("text").textContent = e.text || "No reminder right now.";
+            if (e.id) speak();
+          } else current = e;
+        } catch (e) {
+          $("error").textContent = e.message;
+        } finally {
+          busy = false;
+        }
+      }
+      $("hear").onclick = () => {
+        $("error").textContent = "";
+        speak();
+      };
+      $("taken").onclick = async () => {
+        if (!current?.id || $("taken").disabled) return;
+        const event = current;
+        $("taken").disabled = true;
+        stop();
+        try {
+          const saved = await api("/events/" + event.id + "/confirm", {});
+          current = {};
+          $("actions").hidden = true;
+          $("text").textContent =
+            saved.status === "TAKEN" ? "Thank you" : "Family already alerted.";
+        } catch (e) {
+          $("error").textContent = e.message;
+        } finally {
+          $("taken").disabled = false;
+        }
+      };
+      poll();
+      setInterval(poll, 5000);
+    </script>
+  </body>
+</html>

@@ -1,3 +1,102 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Saathi family</title><link rel="stylesheet" href="style.css"></head><body><main><h1>Family dashboard</h1><div id="dash"></div><section class="card"><h2>Demo setup</h2><input id="name" placeholder="Parent name"><input id="email" placeholder="Family email"><button class="secondary" id="add">Add patient</button><p>Current patient ID: <code id="pid"></code></p><input id="drug" placeholder="Medicine name"><input id="time" placeholder="HH:MM" value="08:00"><button class="secondary" id="dose">Add dose</button></section></main><footer>Saathi only sends reminders. It does not give medical advice.</footer><script src="api.js"></script><script>
-let id=new URLSearchParams(location.search).get('patient');document.querySelector('#pid').textContent=id||'';async function refresh(){if(!id)return;let es=await api('/patients/'+id+'/dashboard');document.querySelector('#dash').innerHTML=es.map(e=>`<div class="card"><b>${e.drug}</b> ${e.time} <span class="status ${e.status}">${e.status}</span><button class="secondary" onclick="fire('${e.dose_id}')">Fire reminder now</button></div>`).join('')||'<p>No events yet.</p>'}async function fire(d){await api(`/patients/${id}/doses/${d}/fire`,{method:'POST',body:'{}'});refresh()}document.querySelector('#add').onclick=async()=>{let p=await api('/patients',{method:'POST',body:JSON.stringify({name:name.value,language:'en',family_name:'Family',family_email:email.value})});id=p.id;document.querySelector('#pid').textContent=id};document.querySelector('#dose').onclick=async()=>{await api(`/patients/${id}/doses`,{method:'POST',body:JSON.stringify({drug:drug.value,time:time.value,with_food:'none'})});refresh()};refresh();setInterval(refresh,5000);
-</script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Saathi · Family</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>Saathi</strong> / Family
+        <a id="elder" target="_blank" hidden>Open elder page ↗</a>
+      </header>
+      <p role="alert" id="error"></p>
+      <section class="card" id="setup">
+        <h1>Add a patient</h1>
+        <form id="patient">
+          <label>Patient name<input name="name" required /></label
+          ><label
+            >Language<select name="language">
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="ta">Tamil</option>
+            </select></label
+          >
+          <label>Family name<input name="family_name" required /></label
+          ><label
+            >Family email<input name="family_email" type="email" required
+          /></label>
+          <button>Add patient</button>
+        </form>
+      </section>
+      <div id="home" hidden>
+        <h1>Today</h1>
+        <section class="card">
+          <h2>Reminder activity</h2>
+          <div id="events" aria-live="polite"></div>
+        </section>
+        <section class="card">
+          <h2>Daily schedule · IST</h2>
+          <div id="schedule"></div>
+          <details>
+            <summary>Add a dose manually</summary>
+            <form id="manual">
+              <label>Medicine<input name="drug" required /></label
+              ><label>Dose<input name="dose" required /></label
+              ><label>Time<input name="time" type="time" required /></label
+              ><label
+                >Food<select name="with_food">
+                  <option>none</option>
+                  <option>before</option>
+                  <option>after</option>
+                </select></label
+              ><button>Add dose</button>
+            </form>
+          </details>
+        </section>
+        <section class="card">
+          <h2>Upload prescription</h2>
+          <p>
+            Check every medicine against the printed prescription. Saathi only
+            sets reminders.
+          </p>
+          <label
+            >JPEG or PNG · up to 4 MB<input
+              id="file"
+              type="file"
+              accept="image/png,image/jpeg"
+          /></label>
+          <label class="camera"
+            >Use camera<input
+              id="camera"
+              type="file"
+              accept="image/*"
+              capture="environment"
+          /></label>
+          <img id="preview" alt="Prescription preview" hidden />
+          <button id="read" disabled>Read prescription</button>
+          <section id="review" hidden>
+            <h3 id="title"></h3>
+            <details>
+              <summary>Full OCR text</summary>
+              <pre id="ocr"></pre>
+            </details>
+            <form id="confirm">
+              <div id="rows"></div>
+              <button id="extra" type="button" class="secondary">Add row</button
+              ><button>Confirm and save schedule</button>
+            </form>
+          </section>
+          <p role="status" id="result"></p>
+        </section>
+      </div>
+    </main>
+    <footer>
+      Saathi only sends reminders. It does not give medical advice.
+    </footer>
+    <script src="api.js"></script>
+    <script src="family.js"></script>
+  </body>
+</html>
