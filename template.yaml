@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function: {Runtime: python3.12, Timeout: 30, Environment: {Variables: {ESCALATION_MINUTES: '1', REPEAT_MINUTES: '1', EVENTS_TABLE: !Ref DoseEventsTable, SNS_TOPIC_ARN: !Ref EscalationTopic}}}
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+  PatientsTable: {Type: AWS::DynamoDB::Table, Properties: {BillingMode: PAY_PER_REQUEST, AttributeDefinitions: [{AttributeName: id, AttributeType: S}], KeySchema: [{AttributeName: id, KeyType: HASH}]}}
+  DosesTable: {Type: AWS::DynamoDB::Table, Properties: {BillingMode: PAY_PER_REQUEST, AttributeDefinitions: [{AttributeName: id, AttributeType: S}], KeySchema: [{AttributeName: id, KeyType: HASH}]}}
+  DoseEventsTable: {Type: AWS::DynamoDB::Table, Properties: {BillingMode: PAY_PER_REQUEST, AttributeDefinitions: [{AttributeName: id, AttributeType: S}], KeySchema: [{AttributeName: id, KeyType: HASH}]}}
+  AudioBucket: {Type: AWS::S3::Bucket, Properties: {WebsiteConfiguration: {IndexDocument: elder.html}}}
+  EscalationTopic: {Type: AWS::SNS::Topic}
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: backend.handlers.api
+      Policies: [AmazonDynamoDBFullAccess, AmazonS3FullAccess, AmazonPollyFullAccess, AmazonSNSFullAccess, AmazonEventBridgeSchedulerFullAccess]
+      Events: {Http: {Type: HttpApi, Properties: {ApiId: !Ref Api, Path: /{proxy+}, Method: ANY}}}
+  EscalationFunction:
+    Type: AWS::Serverless::Function
+    Properties: {CodeUri: ., Handler: backend.handlers.escalation, Policies: [AmazonDynamoDBFullAccess, AmazonSNSFullAccess]}
+Outputs: {ApiUrl: {Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.amazonaws.com'}, AudioBucket: {Value: !Ref AudioBucket}}

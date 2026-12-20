@@ -33,3 +33,5 @@ class Store:
   if e['status']=='REPEATED': e['status']='ESCALATED'; print(f"SNS: Amma hasn't confirmed her {e['time']} tablet")
   return e
 store=Store()
+
+# TODO: verify Polly voice availability in the deployment region and fill LANGS voice mapping.
