@@ -20,8 +20,8 @@ class Store:
  def fire(self,pid,did):
   dose=self.doses[did]; eid=str(uuid.uuid4()); now=datetime.datetime.now(datetime.timezone.utc).isoformat(); ev={'id':eid,'patient_id':pid,'dose_id':did,'drug':dose['drug'],'time':dose['time'],'status':'PENDING','fired_at':now,'language':self.patients[pid].get('language','en'),'text':message(self.patients[pid].get('language','en'),dose['drug'],dose.get('with_food','none')),'audio_url':None,'use_browser_tts':True,'lang_code':LANGS.get(self.patients[pid].get('language','en'),LANGS['en'])[0]}; self.events[eid]=ev
   # Local mock scheduler: repeat, then escalate after configured delays.
-  threading.Timer(ESCALATION_MINUTES*60, lambda: self.escalate(eid, True), daemon=True).start()
-  threading.Timer((ESCALATION_MINUTES+REPEAT_MINUTES)*60, lambda: self.escalate(eid, False), daemon=True).start()
+  t=threading.Timer(ESCALATION_MINUTES*60, lambda: self.escalate(eid, True)); t.daemon=True; t.start()
+  t=threading.Timer((ESCALATION_MINUTES+REPEAT_MINUTES)*60, lambda: self.escalate(eid, False)); t.daemon=True; t.start()
   return ev
  def pending(self,pid): return next((e for e in sorted(self.events.values(),key=lambda x:x['fired_at'],reverse=True) if e['patient_id']==pid and e['status'] in ('PENDING','REPEATED')),None)
  def confirm(self,eid):
