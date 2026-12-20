@@ -1,3 +1,4 @@
+from . import weather
 from . import prescription
 import json, os, logging
 from functools import cache
@@ -16,6 +17,15 @@ def dispatch(s, method, path, d):
             return 200, prescription.draft(s, pid, d)
         case ["POST", "patients", pid, "prescription", "confirm"]:
             return 201, prescription.confirm(s, pid, d)
+        case ["GET", "patients", pid, "weather"]:
+            p = s.patient(pid)
+            return 200, dict(
+                city=p["city"], days=p.get("weather", {}), today=str(now().date())
+            )
+        case ["POST", "patients", pid, "weather", "simulate"]:
+            return 200, weather.refresh(
+                s.db, s.patient(pid), now().date(), d.get("level") or ""
+            )
         case ["POST", "patients"]:
             return 201, s.add_patient(d)
         case ["POST", "patients", pid, "doses"]:

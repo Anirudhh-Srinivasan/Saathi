@@ -215,3 +215,9 @@ pre {
   font-size: 2.6rem;
   padding: 32px;
 }
+#chips span,
+small {
+  display: inline-block;
+  margin: 4px;
+  font-size: 0.86rem;
+}

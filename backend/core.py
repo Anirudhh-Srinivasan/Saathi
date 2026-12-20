@@ -1,3 +1,4 @@
+from . import weather
 import os, re, uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -50,12 +51,14 @@ class Store:
             "id": uid(),
             "name": required(d, "name"),
             "language": d.get("language", "en"),
+            **weather.location(d),
             "family_name": required(d, "family_name"),
             "family_email": required(d, "family_email"),
         }
         if p["language"] not in LANGS:
             raise ValueError("Check language")
         self.db.put("PATIENTS", p)
+        weather.refresh(self.db, p, now().date())
         return p
 
     def patient(self, pid):
@@ -102,6 +105,10 @@ class Store:
         )
 
     def job(self, data):
+        if data["job"] == "weather":
+            for patient in self.db.all("PATIENTS"):
+                weather.refresh(self.db, patient, now().date())
+            return
         if data["job"] == "fire":
             d = self.db.get("DOSES", data["dose"])
             self.next_fire(d)
@@ -126,6 +133,7 @@ class Store:
         eid = uid()
         lang, voice = LANGS[p["language"]]
         text = message(p["language"], d["drug"], d["with_food"], p["name"], d["dose"])
+        text += weather.line(p, now().date())
         key = self.db.audio("audio/" + eid + ".mp3", text, lang, voice)
         ev = dict(
             d,

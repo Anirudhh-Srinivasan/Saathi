@@ -62,6 +62,7 @@ async function refresh() {
   );
   list("events", events);
   list("schedule", doses);
+  await weather();
 }
 if (id) {
   $("setup").hidden = true;
@@ -156,3 +157,43 @@ submit("confirm", async () => {
   $("result").textContent = saved.length + " daily reminders saved.";
   await refresh();
 });
+async function weather() {
+  const { city, days, today } = await api(root + "/weather");
+  const w = days[today];
+  const cold = ["COLD", "SEVERE_COLD"].includes(w?.level);
+  $("forecast").textContent =
+    city +
+    " · " +
+    (cold
+      ? "High risk day: cold wave"
+      : w?.fog
+        ? "Low visibility"
+        : w?.level === "NORMAL"
+          ? "Normal day"
+          : "Forecast unavailable") +
+    (w?.simulated ? " · Simulated" : "");
+  $("weather").classList.toggle("warning", cold || !!w?.fog);
+  $("chips").replaceChildren();
+  for (const date of Object.keys(days).sort().reverse()) {
+    const chip = document.createElement("span"),
+      day = days[date];
+    chip.className =
+      "status " + (day.level === "NORMAL" && !day.fog ? "TAKEN" : "PENDING");
+    chip.textContent =
+      date.slice(5) +
+      " · " +
+      day.level.replace("_", " ") +
+      (day.fog ? " · FOG" : "") +
+      (day.simulated ? " · simulated" : "");
+    $("chips").append(chip);
+  }
+}
+for (const [key, level] of [
+  ["simulate", "SEVERE_COLD"],
+  ["normal", "NORMAL"],
+])
+  $(key).onclick = () =>
+    run(async () => {
+      await api(root + "/weather/simulate", { level });
+      await weather();
+    }, $(key));

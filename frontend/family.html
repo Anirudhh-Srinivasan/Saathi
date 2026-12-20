@@ -28,11 +28,39 @@
           ><label
             >Family email<input name="family_email" type="email" required
           /></label>
+          <label>City<input name="city" value="Chennai" required /></label
+          ><label
+            >Latitude<input
+              name="lat"
+              type="number"
+              step="any"
+              value="13.0827"
+              required /></label
+          ><label
+            >Longitude<input
+              name="lon"
+              type="number"
+              step="any"
+              value="80.2707"
+              required
+          /></label>
+          <p>Update both coordinates when changing cities.</p>
           <button>Add patient</button>
         </form>
       </section>
       <div id="home" hidden>
         <h1>Today</h1>
+        <section class="card" id="weather">
+          <h2 id="forecast">Weather</h2>
+          <div id="chips"></div>
+          <button class="secondary" id="simulate">
+            Simulate severe cold today</button
+          ><button class="secondary" id="normal">Simulate normal</button
+          ><small
+            >Forecast data by
+            <a href="https://open-meteo.com/">Open-Meteo</a></small
+          >
+        </section>
         <section class="card">
           <h2>Reminder activity</h2>
           <div id="events" aria-live="polite"></div>
