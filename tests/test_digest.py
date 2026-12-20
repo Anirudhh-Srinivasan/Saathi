@@ -45,3 +45,18 @@ def test_failure(monkeypatch):
 
     monkeypatch.setattr("backend.digest.converse", fail)
     assert summary(calculate([], end), False)[1] == "template"
+
+
+def test_weekly_job(monkeypatch, capsys):
+    from backend import handlers
+    from backend.core import Store
+
+    s = Store()
+    monkeypatch.setattr(handlers, "service", lambda: s)
+    for name in ("One", "Two"):
+        s.add_patient(
+            dict(name=name, family_name="Test", family_email="test@example.com")
+        )
+    handlers.api({"job": "weekly"})
+    assert capsys.readouterr().out.count("SNS: Weekly reminders") == 2
+    assert all("digest" in p for p in s.db.all("PATIENTS"))

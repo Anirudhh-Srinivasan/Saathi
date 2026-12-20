@@ -1,6 +1,8 @@
 import os
 from flask import Flask, request, redirect
-from backend.handlers import api
+from backend.handlers import api, service
+from backend.core import now
+from datetime import timedelta
 
 os.environ.setdefault("MOCK_AWS", "1")
 app = Flask(__name__, static_folder="frontend", static_url_path="")
@@ -37,5 +39,23 @@ def route(path):
     return r["body"], r["statusCode"], r["headers"]
 
 
+def schedule_rule(job):
+    t = now()
+    due = t.replace(hour=0, minute=5, second=0, microsecond=0)
+    if job == "weekly":
+        due = due.replace(hour=20, minute=0) + timedelta(days=6 - t.weekday())
+    if due <= t:
+        due += timedelta(days=7 if job == "weekly" else 1)
+
+    def invoke(payload):
+        schedule_rule(job)
+        api(payload)
+
+    service().db.schedule(due, {"job": job}, invoke)
+
+
 if __name__ == "__main__":
+    if os.environ["MOCK_AWS"] == "1":
+        schedule_rule("weather")
+        schedule_rule("weekly")
     app.run(port=5000)
